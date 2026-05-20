@@ -1,0 +1,929 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Wallaby Wrist Monitor</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg:      #0d1117;
+      --card:    #161b22;
+      --border:  #30363d;
+      --blue:    #58a6ff;
+      --orange:  #f0883e;
+      --green:   #3fb950;
+      --red:     #f85149;
+      --yellow:  #e3b341;
+      --text:    #e6edf3;
+      --muted:   #8b949e;
+      --dim:     #21262d;
+      --radius:  10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 10px;
+      overflow: hidden;
+    }
+
+    /* ── Header ───────────────────────────────────────────────────────────── */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 18px;
+      flex-shrink: 0;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .logo {
+      width: 28px;
+      height: 28px;
+      background: linear-gradient(135deg, var(--blue), #a371f7);
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 14px;
+      font-weight: 700;
+      color: white;
+      flex-shrink: 0;
+    }
+
+    header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    header h1 span {
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    .conn-badge {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--muted);
+      background: var(--dim);
+      padding: 5px 12px;
+      border-radius: 20px;
+      border: 1px solid var(--border);
+    }
+
+    .conn-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--red);
+      flex-shrink: 0;
+      transition: background 0.4s, box-shadow 0.4s;
+    }
+    .conn-dot.connected {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    .conn-dot.scanning {
+      background: var(--yellow);
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.3; }
+    }
+
+    /* ── Main: angle numbers + chart ─────────────────────────────────────── */
+    .main {
+      display: grid;
+      grid-template-columns: 172px 1fr;
+      gap: 10px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .angle-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .angle-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 12px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .angle-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+
+    .angle-value {
+      font-size: 52px;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+      color: var(--text);
+      transition: color 0.25s;
+    }
+    .angle-value.ext  { color: var(--blue); }
+    .angle-value.flex { color: var(--orange); }
+
+    .angle-unit {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .angle-type {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      padding: 2px 8px;
+      border-radius: 10px;
+      margin-top: 2px;
+    }
+    .angle-type.ext  { background: rgba(88,166,255,0.12); color: var(--blue); }
+    .angle-type.flex { background: rgba(240,136,62,0.12); color: var(--orange); }
+    .angle-type.none { background: var(--dim); color: var(--muted); }
+
+    .chart-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px 10px;
+      min-height: 0;
+      position: relative;
+    }
+
+    /* ── Bottom row ──────────────────────────────────────────────────────── */
+    .bottom-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+    }
+
+    .card-title {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 10px;
+    }
+
+    /* Pixel bars */
+    .px-sensor {
+      margin-bottom: 8px;
+    }
+    .px-sensor:last-child { margin-bottom: 0; }
+
+    .px-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+
+    .px-count {
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .px-bar-bg {
+      height: 7px;
+      background: var(--dim);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .px-bar-fill {
+      height: 100%;
+      border-radius: 4px;
+      background: var(--green);
+      transition: width 0.15s ease, background 0.3s;
+    }
+
+    /* Dominant sensor */
+    .dom-buttons {
+      display: flex;
+      gap: 6px;
+    }
+
+    .dom-btn {
+      flex: 1;
+      padding: 8px 4px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--dim);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      text-align: center;
+      line-height: 1.4;
+      transition: all 0.2s;
+    }
+
+    .dom-btn.on-top {
+      background: rgba(88,166,255,0.15);
+      border-color: var(--blue);
+      color: var(--blue);
+    }
+    .dom-btn.on-bal {
+      background: rgba(63,185,80,0.15);
+      border-color: var(--green);
+      color: var(--green);
+    }
+    .dom-btn.on-bot {
+      background: rgba(240,136,62,0.15);
+      border-color: var(--orange);
+      color: var(--orange);
+    }
+
+    /* Status flags */
+    .flags-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+
+    .flag {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: var(--dim);
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 500;
+      transition: all 0.2s;
+    }
+
+    .flag-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      flex-shrink: 0;
+      transition: background 0.2s, box-shadow 0.2s;
+    }
+
+    .flag.ok   { background: rgba(63,185,80,0.12);  border-color: var(--green);  color: var(--green);  }
+    .flag.warn { background: rgba(227,179,65,0.12); border-color: var(--yellow); color: var(--yellow); }
+    .flag.bad  { background: rgba(248,81,73,0.12);  border-color: var(--red);    color: var(--red);    }
+
+    .flag.ok   .flag-dot { background: var(--green);  box-shadow: 0 0 5px var(--green); }
+    .flag.warn .flag-dot { background: var(--yellow); box-shadow: 0 0 5px var(--yellow); }
+    .flag.bad  .flag-dot { background: var(--red);    box-shadow: 0 0 5px var(--red); }
+
+    /* ── Calibrate button ─────────────────────────────────────────────────── */
+    #calBtn {
+      padding: 6px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--dim);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s;
+      display: none;
+    }
+    #calBtn:hover { border-color: var(--blue); color: var(--blue); background: rgba(88,166,255,0.1); }
+    #calBtn.visible { display: block; }
+
+    /* ── Calibration overlay ──────────────────────────────────────────────── */
+    .cal-overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.80);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s;
+    }
+    .cal-overlay.open { opacity: 1; pointer-events: all; }
+
+    .cal-panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 36px;
+      width: 460px;
+      max-width: 95vw;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .cal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cal-title { font-size: 16px; font-weight: 700; }
+    .cal-close {
+      background: none; border: none; color: var(--muted);
+      font-size: 20px; cursor: pointer; line-height: 1;
+      padding: 0 4px;
+    }
+    .cal-close:hover { color: var(--text); }
+
+    .cal-progress-bar {
+      height: 4px;
+      background: var(--dim);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    .cal-progress-fill {
+      height: 100%;
+      background: var(--blue);
+      border-radius: 2px;
+      transition: width 0.4s ease;
+      width: 0%;
+    }
+
+    .cal-step-info {
+      text-align: center;
+    }
+    .cal-phase {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 6px;
+    }
+    .cal-phase.ext  { color: var(--blue); }
+    .cal-phase.flex { color: var(--orange); }
+
+    .cal-angle-big {
+      font-size: 72px;
+      font-weight: 800;
+      line-height: 1;
+      margin: 4px 0 8px;
+    }
+    .cal-angle-big.ext  { color: var(--blue); }
+    .cal-angle-big.flex { color: var(--orange); }
+
+    .cal-step-label {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .cal-instruction {
+      background: var(--dim);
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.5;
+    }
+    .cal-instruction strong { color: var(--text); }
+
+    .cal-capture-btn {
+      width: 100%;
+      padding: 14px;
+      border-radius: 10px;
+      border: none;
+      background: var(--green);
+      color: #0d1117;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .cal-capture-btn:hover:not(:disabled) { opacity: 0.85; }
+    .cal-capture-btn:active:not(:disabled) { transform: scale(0.98); }
+    .cal-capture-btn:disabled {
+      background: var(--dim);
+      color: var(--muted);
+      cursor: default;
+    }
+
+    .cal-status-text {
+      text-align: center;
+      font-size: 12px;
+      color: var(--muted);
+      min-height: 18px;
+    }
+
+    .cal-done-msg {
+      text-align: center;
+      padding: 16px 0;
+    }
+    .cal-done-msg .done-icon { font-size: 48px; margin-bottom: 8px; }
+    .cal-done-msg h2 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .cal-done-msg p  { font-size: 13px; color: var(--muted); }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="header-left">
+      <div class="logo">W</div>
+      <h1>Wallaby Wrist Monitor <span>— live BLE</span></h1>
+    </div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <button id="calBtn" onclick="startCalibration()">Calibrate</button>
+      <div class="conn-badge">
+        <div class="conn-dot scanning" id="connDot"></div>
+        <span id="deviceName">Scanning...</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Calibration wizard overlay -->
+  <div class="cal-overlay" id="calOverlay">
+    <div class="cal-panel">
+      <div class="cal-header">
+        <span class="cal-title">Live Calibration</span>
+        <button class="cal-close" id="calCloseBtn" onclick="closeCalOverlay()">✕</button>
+      </div>
+
+      <div class="cal-progress-bar">
+        <div class="cal-progress-fill" id="calProgressFill"></div>
+      </div>
+
+      <!-- Normal step view -->
+      <div id="calStepView">
+        <div class="cal-step-info">
+          <div class="cal-phase" id="calPhase">EXTENSION</div>
+          <div class="cal-angle-big" id="calAngleBig">0°</div>
+          <div class="cal-step-label" id="calStepLabel">Step 1 of 18</div>
+        </div>
+
+        <div class="cal-instruction" id="calInstruction">
+          Position the wrist/model hand at the angle shown above, then click <strong>Capture</strong>.
+        </div>
+
+        <button class="cal-capture-btn" id="calCaptureBtn" onclick="sendCapture()">
+          Capture
+        </button>
+
+        <div class="cal-status-text" id="calStatusText">Waiting for device…</div>
+      </div>
+
+      <!-- Done view (hidden until complete) -->
+      <div id="calDoneView" style="display:none;">
+        <div class="cal-done-msg">
+          <div class="done-icon">✅</div>
+          <h2>Calibration Complete!</h2>
+          <p>All 18 positions captured. The device is now estimating angles with fresh calibration data.</p>
+        </div>
+        <button class="cal-capture-btn" onclick="closeCalOverlay()">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="angle-panel">
+      <div class="angle-card">
+        <div class="angle-label">Smoothed</div>
+        <div class="angle-value" id="smoothedVal">—</div>
+        <div class="angle-unit">degrees</div>
+        <div class="angle-type none" id="smoothedType">—</div>
+      </div>
+      <div class="angle-card">
+        <div class="angle-label">Raw</div>
+        <div class="angle-value" id="rawVal">—</div>
+        <div class="angle-unit">degrees</div>
+        <div class="angle-type none" id="rawType">—</div>
+      </div>
+    </div>
+
+    <div class="chart-card">
+      <canvas id="angleChart"></canvas>
+    </div>
+  </div>
+
+  <div class="bottom-row">
+    <div class="card">
+      <div class="card-title">Pixel Coverage</div>
+      <div class="px-sensor">
+        <div class="px-header">
+          <span>Top — Extension (+)</span>
+          <span class="px-count" id="topPxCount">— / 64</span>
+        </div>
+        <div class="px-bar-bg">
+          <div class="px-bar-fill" id="topPxBar" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="px-sensor">
+        <div class="px-header">
+          <span>Bot — Flexion (−)</span>
+          <span class="px-count" id="botPxCount">— / 64</span>
+        </div>
+        <div class="px-bar-bg">
+          <div class="px-bar-fill" id="botPxBar" style="width:0%"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Dominant Sensor</div>
+      <div class="dom-buttons">
+        <div class="dom-btn" id="domTop">TOP<br>ext +</div>
+        <div class="dom-btn" id="domBal">BAL</div>
+        <div class="dom-btn" id="domBot">BOT<br>flex −</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Status Flags</div>
+      <div class="flags-grid">
+        <div class="flag" id="flagReady">    <div class="flag-dot"></div>Ready</div>
+        <div class="flag" id="flagLowConf">  <div class="flag-dot"></div>Low Conf</div>
+        <div class="flag" id="flagHighAngle"><div class="flag-dot"></div>High Angle</div>
+        <div class="flag" id="flagSettling"> <div class="flag-dot"></div>Settling</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ── Chart setup ────────────────────────────────────────────────────────
+    const ctx = document.getElementById('angleChart').getContext('2d');
+
+    // Register a plugin to draw the zero-line and ±60° warning lines
+    Chart.register({
+      id: 'reflines',
+      beforeDraw(chart) {
+        const { ctx, scales: { x, y } } = chart;
+        const lines = [
+          { val: 0,   color: '#444',    dash: [4, 4],  w: 1 },
+          { val:  60, color: '#f85149', dash: [3, 5],  w: 1 },
+          { val: -60, color: '#f85149', dash: [3, 5],  w: 1 },
+        ];
+        ctx.save();
+        lines.forEach(({ val, color, dash, w }) => {
+          const py = y.getPixelForValue(val);
+          ctx.strokeStyle = color;
+          ctx.lineWidth   = w;
+          ctx.setLineDash(dash);
+          ctx.beginPath();
+          ctx.moveTo(x.left,  py);
+          ctx.lineTo(x.right, py);
+          ctx.stroke();
+        });
+        ctx.restore();
+      }
+    });
+
+    const smoothedData = [];
+    const rawData      = [];
+    let t0 = null;
+
+    const chart = new Chart(ctx, {
+      type: 'line',
+      data: {
+        datasets: [
+          {
+            label: 'Smoothed',
+            data: smoothedData,
+            borderColor: '#58a6ff',
+            borderWidth: 2.5,
+            pointRadius: 0,
+            tension: 0.35,
+            fill: false,
+          },
+          {
+            label: 'Raw',
+            data: rawData,
+            borderColor: '#f0883e',
+            borderWidth: 1.5,
+            borderDash: [5, 3],
+            pointRadius: 0,
+            tension: 0,
+            fill: false,
+          },
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: {
+            type: 'linear',
+            min: -30, max: 0,
+            ticks: {
+              color: '#8b949e',
+              font: { size: 10 },
+              maxTicksLimit: 7,
+              callback: v => v.toFixed(0) + 's',
+            },
+            grid: { color: '#21262d' },
+            title: { display: true, text: 'Time (s)', color: '#8b949e', font: { size: 11 } },
+          },
+          y: {
+            min: -80, max: 80,
+            ticks: {
+              color: '#8b949e',
+              font: { size: 10 },
+              stepSize: 20,
+              callback: v => v + '°',
+            },
+            grid: { color: '#21262d' },
+            title: { display: true, text: 'Angle (°)', color: '#8b949e', font: { size: 11 } },
+          },
+        },
+        plugins: {
+          legend: {
+            labels: { color: '#e6edf3', font: { size: 11 }, boxWidth: 24, padding: 16 }
+          },
+          tooltip: {
+            backgroundColor: '#161b22',
+            borderColor: '#30363d',
+            borderWidth: 1,
+            titleColor: '#8b949e',
+            bodyColor: '#e6edf3',
+            callbacks: {
+              title: items => items[0].parsed.x.toFixed(1) + 's',
+              label: item => ` ${item.dataset.label}: ${item.parsed.y.toFixed(1)}°`,
+            }
+          }
+        }
+      }
+    });
+
+    // ── DOM refs ───────────────────────────────────────────────────────────
+    const smoothedVal   = document.getElementById('smoothedVal');
+    const smoothedType  = document.getElementById('smoothedType');
+    const rawVal        = document.getElementById('rawVal');
+    const rawType       = document.getElementById('rawType');
+    const connDot       = document.getElementById('connDot');
+    const deviceName    = document.getElementById('deviceName');
+    const topPxBar      = document.getElementById('topPxBar');
+    const topPxCount    = document.getElementById('topPxCount');
+    const botPxBar      = document.getElementById('botPxBar');
+    const botPxCount    = document.getElementById('botPxCount');
+    const domTop        = document.getElementById('domTop');
+    const domBal        = document.getElementById('domBal');
+    const domBot        = document.getElementById('domBot');
+    const flagReady     = document.getElementById('flagReady');
+    const flagLowConf   = document.getElementById('flagLowConf');
+    const flagHighAngle = document.getElementById('flagHighAngle');
+    const flagSettling  = document.getElementById('flagSettling');
+
+    // ── UI helpers ─────────────────────────────────────────────────────────
+    function setAngleDisplay(valEl, typeEl, val) {
+      if (val === null) {
+        valEl.textContent = '—';
+        valEl.className   = 'angle-value';
+        typeEl.textContent = '—';
+        typeEl.className   = 'angle-type none';
+        return;
+      }
+      valEl.textContent  = (val >= 0 ? '+' : '') + val.toFixed(1);
+      if (val > 1) {
+        valEl.className  = 'angle-value ext';
+        typeEl.textContent = 'EXTENSION';
+        typeEl.className   = 'angle-type ext';
+      } else if (val < -1) {
+        valEl.className  = 'angle-value flex';
+        typeEl.textContent = 'FLEXION';
+        typeEl.className   = 'angle-type flex';
+      } else {
+        valEl.className  = 'angle-value';
+        typeEl.textContent = 'NEUTRAL';
+        typeEl.className   = 'angle-type none';
+      }
+    }
+
+    function setPixelBar(barEl, countEl, count) {
+      const pct = (count / 64) * 100;
+      barEl.style.width      = pct + '%';
+      barEl.style.background = count >= 16 ? 'var(--green)' : count >= 8 ? 'var(--yellow)' : 'var(--red)';
+      countEl.textContent    = count + ' / 64';
+    }
+
+    function setDominant(dom) {
+      domTop.className = 'dom-btn' + (dom === 1 ? ' on-top' : '');
+      domBal.className = 'dom-btn' + (dom === 0 ? ' on-bal' : '');
+      domBot.className = 'dom-btn' + (dom === 2 ? ' on-bot' : '');
+    }
+
+    function setFlag(el, active, cls) {
+      el.className = 'flag' + (active ? ' ' + cls : '');
+    }
+
+    function resetUI() {
+      setAngleDisplay(smoothedVal, smoothedType, null);
+      setAngleDisplay(rawVal,      rawType,      null);
+      [topPxBar, botPxBar].forEach(b => { b.style.width = '0%'; b.style.background = 'var(--dim)'; });
+      [topPxCount, botPxCount].forEach(e => e.textContent = '— / 64');
+      setDominant(-1);
+      [flagReady, flagLowConf, flagHighAngle, flagSettling].forEach(f => f.className = 'flag');
+    }
+
+    // ── Message handlers ───────────────────────────────────────────────────
+    function onAngle(msg) {
+      if (t0 === null) t0 = msg.t;
+      const t = msg.t - t0;
+
+      smoothedData.push({ x: t, y: msg.smoothed });
+      rawData.push(      { x: t, y: msg.raw      });
+
+      // Trim to last 30 s
+      const cutoff = t - 30;
+      while (smoothedData.length && smoothedData[0].x < cutoff) {
+        smoothedData.shift();
+        rawData.shift();
+      }
+
+      chart.options.scales.x.min = t - 30;
+      chart.options.scales.x.max = t;
+      chart.update('none');
+
+      setAngleDisplay(smoothedVal, smoothedType, msg.smoothed);
+      setAngleDisplay(rawVal,      rawType,      msg.raw);
+    }
+
+    function onStatus(msg) {
+      setPixelBar(topPxBar, topPxCount, msg.top_px);
+      setPixelBar(botPxBar, botPxCount, msg.bot_px);
+      setDominant(msg.dominant);
+      setFlag(flagReady,     !!(msg.flags & 0x01), 'ok');
+      setFlag(flagLowConf,   !!(msg.flags & 0x02), 'warn');
+      setFlag(flagHighAngle, !!(msg.flags & 0x04), 'bad');
+      setFlag(flagSettling,  !!(msg.flags & 0x08), 'warn');
+    }
+
+    function onBleState(msg) {
+      deviceName.textContent = msg.device || 'Unknown';
+      if (msg.connected) {
+        connDot.className    = 'conn-dot connected';
+        calBtn.classList.add('visible');
+      } else if (msg.device === 'scanning...') {
+        connDot.className    = 'conn-dot scanning';
+        calBtn.classList.remove('visible');
+        resetUI();
+        t0 = null;
+      } else {
+        connDot.className    = 'conn-dot';
+        calBtn.classList.remove('visible');
+        resetUI();
+      }
+    }
+
+    // ── WebSocket with auto-reconnect ──────────────────────────────────────
+    let calWsRef = null;  // declared here so connect() can reference it safely
+
+    function connect() {
+      const ws = new WebSocket(`ws://${location.host}/ws`);
+      calWsRef = ws;
+
+      ws.onmessage = e => {
+        const msg = JSON.parse(e.data);
+        if      (msg.type === 'angle')      onAngle(msg);
+        else if (msg.type === 'status')     onStatus(msg);
+        else if (msg.type === 'ble_state')  onBleState(msg);
+        else if (msg.type === 'cal_status') onCalStatus(msg);
+      };
+
+      ws.onclose = () => {
+        calWsRef = null;
+        connDot.className      = 'conn-dot scanning';
+        deviceName.textContent = 'Reconnecting...';
+        setTimeout(connect, 2000);
+      };
+    }
+
+    connect();
+
+    // ── Calibration wizard ─────────────────────────────────────────────────
+    const calOverlay     = document.getElementById('calOverlay');
+    const calProgressFill= document.getElementById('calProgressFill');
+    const calPhaseEl     = document.getElementById('calPhase');
+    const calAngleBig    = document.getElementById('calAngleBig');
+    const calStepLabel   = document.getElementById('calStepLabel');
+    const calInstruction = document.getElementById('calInstruction');
+    const calCaptureBtn  = document.getElementById('calCaptureBtn');
+    const calStatusText  = document.getElementById('calStatusText');
+    const calStepView    = document.getElementById('calStepView');
+    const calDoneView    = document.getElementById('calDoneView');
+    const calCloseBtn    = document.getElementById('calCloseBtn');
+    const calBtn         = document.getElementById('calBtn');
+
+    function startCalibration() {
+      calOverlay.classList.add('open');
+      calStepView.style.display = '';
+      calDoneView.style.display = 'none';
+      calCaptureBtn.disabled    = true;
+      calStatusText.textContent = 'Sending start command to device…';
+      calCloseBtn.style.display = 'none';
+      if (calWsRef && calWsRef.readyState === WebSocket.OPEN) {
+        calWsRef.send(JSON.stringify({ type: 'cal_cmd', cmd: 1 }));
+      }
+    }
+
+    function sendCapture() {
+      calCaptureBtn.disabled    = true;
+      calStatusText.textContent = 'Capturing frames…';
+      if (calWsRef && calWsRef.readyState === WebSocket.OPEN) {
+        calWsRef.send(JSON.stringify({ type: 'cal_cmd', cmd: 2 }));
+      }
+    }
+
+    function closeCalOverlay() {
+      calOverlay.classList.remove('open');
+    }
+
+    function onCalStatus(msg) {
+      // state: 0=idle, 1=waiting, 2=capturing, 3=done
+      const { state, step, total, angle } = msg;
+      const pct = Math.round((step / total) * 100);
+      calProgressFill.style.width = pct + '%';
+
+      if (state === 3) {
+        // Calibration complete
+        calProgressFill.style.width = '100%';
+        calStepView.style.display   = 'none';
+        calDoneView.style.display   = '';
+        calCloseBtn.style.display   = '';
+        return;
+      }
+
+      calOverlay.classList.add('open');
+      calStepView.style.display = '';
+      calDoneView.style.display = 'none';
+
+      const isExt = step < 9;
+      const displayAngle = Math.abs(angle);
+      const sign = angle >= 0 ? '+' : '−';
+      const phaseLabel = isExt ? 'EXTENSION' : 'FLEXION';
+      const phaseClass = isExt ? 'ext' : 'flex';
+
+      calPhaseEl.textContent  = phaseLabel;
+      calPhaseEl.className    = 'cal-phase ' + phaseClass;
+      calAngleBig.textContent = sign + displayAngle + '°';
+      calAngleBig.className   = 'cal-angle-big ' + phaseClass;
+      calStepLabel.textContent= `Step ${step + 1} of ${total}`;
+
+      if (state === 1) {
+        // Waiting for user to position and capture
+        calCaptureBtn.disabled    = false;
+        calCaptureBtn.textContent = 'Capture';
+        calStatusText.textContent = '';
+        calCloseBtn.style.display = '';
+        calInstruction.innerHTML  = isExt
+          ? `Position the wrist at <strong>+${displayAngle}°</strong> extension (hand bends backward), then click <strong>Capture</strong>.`
+          : `Position the wrist at <strong>−${displayAngle}°</strong> flexion (hand bends forward), then click <strong>Capture</strong>.`;
+      } else if (state === 2) {
+        // Capturing in progress
+        calCaptureBtn.disabled    = true;
+        calCaptureBtn.textContent = 'Capturing…';
+        calStatusText.textContent = 'Hold still while frames are captured (~2 s)';
+        calCloseBtn.style.display = 'none';
+      }
+    }
+
+  </script>
+</body>
+</html>
